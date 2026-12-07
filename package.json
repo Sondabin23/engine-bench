@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "build:model": "esbuild engine-model.mjs --bundle --minify --legal-comments=inline --outfile=dist/engine-model.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11"
+  }
+}

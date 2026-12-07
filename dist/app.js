@@ -10,8 +10,9 @@ const digits = (v, n = 1) => v == null ? '—' : v.toLocaleString('ko-KR', {mini
 const chart = $('map'), schematic = $('engine');
 const DT = 1/60;
 let group = 'na', state = P.fresh(), on = false, mode = 'P';
+let route = 'drive', engineView = 'cutaway', model3d = null;
 let mapPoints = [], selected = 20, mapSize, recording = null, inputs, traces, replayStart = null, lastTraceFrame = -1;
-let lastTime = 0, accumulator = 0, lastUi = -100, lastStatus = '', lastAngle = -1, lastRunning = null;
+let lastTime = 0, accumulator = 0, lastUi = -100, lastVisual = -100, lastStatus = '', lastAngle = -1, lastRunning = null;
 const keyboard = new Set(), pressed = new Map();
 const basis = () => $('basis').value;
 const badge = (id, text, active) => {
@@ -241,15 +242,57 @@ function setTraceStatus(time = null) {
 
 function prepareCompare() {
   traces=simulate(inputs);replayStart=null;lastTraceFrame=-1;
-  drawTraces();setTraceStatus();
+  if(route==='graphs')drawTraces();
+  setTraceStatus();
 }
+
+function fallbackEngine() {
+  $('engine-3d').hidden=true;
+  schematic.hidden=false;
+  $('view-switch').hidden=true;
+  $('camera-reset').hidden=true;
+  $('view-hint').textContent='이 브라우저에서는 2D 단면으로 표시합니다.';
+  lastAngle=-1;
+}
+
+function showRoute() {
+  const anchor=location.hash.slice(1);
+  route=anchor==='graphs'||anchor==='compare'?'graphs':anchor==='sources'?'sources':'drive';
+  all('[data-view]').forEach(section=>{section.hidden=section.dataset.view!==route;});
+  all('[data-route]').forEach(link=>{
+    if(link.dataset.route===route)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+  keyboard.clear();pressed.clear();
+  lastAngle=-1;
+  if(route==='graphs') {
+    drawMap();
+    if(traces)drawTraces(replayStart==null?Infinity:(performance.now()-replayStart)/1000);
+  }
+  if(anchor==='compare') $('compare').scrollIntoView();
+  else window.scrollTo(0,0);
+}
+
 function updateControl() {
+  const driving=on&&mode==='D';
   $('ignition').setAttribute('aria-pressed',on);
   $('mode').textContent=on?'시동 켜짐':'시동 꺼짐';
-  $('mode').classList.toggle('teal',on);
+  $('mode').classList.toggle('on',on);
+  $('start-drive').classList.toggle('running',driving);
+  $('start-label').textContent=driving?'주행 종료':'주행 시작';
+  $('drive-instruction').textContent=driving
+    ? '가속과 브레이크를 길게 누르세요. 키보드는 ↑ · ↓.'
+    : '주행을 시작한 뒤 가속 버튼을 길게 누르세요.';
   $('engine-label').textContent=names[group];
   all('[data-group]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.group===group));
   all('[data-gear]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.gear===mode));
+  $('accelerator').disabled=!on;
+  $('brake').disabled=!on&&state.v===0;
+}
+function resetDrive() {
+  state=P.fresh();on=false;mode='P';keyboard.clear();pressed.clear();
+  $('throttle').value=0;$('braking').value=0;
+  updateControl();instrument(sample());
 }
 function gear(value) {
   if(value==='P' && state.v>.15) {
@@ -265,7 +308,7 @@ function ignition() {
 function sample() {
   const fast=keyboard.has('arrowup')||keyboard.has('w')||[...pressed.values()].includes('a');
   const slow=keyboard.has('arrowdown')||keyboard.has('s')||[...pressed.values()].includes('b');
-  return {on,mode,a:fast?1:+$('throttle').value/100,b:slow?1:+$('braking').value/100};
+  return {on,mode,a:on?(fast?1:+$('throttle').value/100):0,b:slow?1:+$('braking').value/100};
 }
 function instrument(u) {
   $('rpm').textContent=digits(state.rpm,0);$('speed').textContent=digits(state.v*3.6);
@@ -274,11 +317,17 @@ function instrument(u) {
   $('temp-unit').textContent=state.temp==null?'자료 부족':'°C';
   $('angle').textContent=digits(state.angle*180/Math.PI%360,0)+'°';
   $('brake-val').textContent=Math.round(u.b*100)+'%';$('accel-val').textContent=Math.round(u.a*100)+'%';
+  $('brake-level').style.setProperty('--amount',u.b);
+  $('accel-level').style.setProperty('--amount',u.a);
+  $('brake').classList.toggle('is-held',u.b>0);
+  $('accelerator').classList.toggle('is-held',u.a>0);
+  $('brake').disabled=!on&&state.v===0;
+  if(recording)$('recording-time').textContent='녹화 중 · '+digits(recording.length*DT,0)+'초';
   $('shift-state').textContent=mode==='D'?`${state.gear+1}단 · ${state.coupled?'연결':'미끄럼 / 분리'}`:mode==='P'?'주차':'중립';
   badge('load-alert',on?(u.a>=.85?'높음':'보통'):'—',on&&u.a>=.85);
   badge('rev-alert',state.limited?'맵 범위 초과':'한계 자료 부족',state.limited);
   badge('heat-alert','자료 부족',false);
-  const note=!on?'시동을 켜고 D를 선택하면 주행할 수 있습니다.'
+  const note=!on?'주행 시작을 누르면 시동과 D가 함께 선택됩니다.'
     : state.missing?'현재 운전점의 토크 자료 부족 · 차량 저항과 제동만 반영'
     : state.samples===1?'현재 운전점 · 단일 엔진 참고값'+(state.model?' · EPA 모델':'')
     : state.samples?`시뮬레이터 계산 · ${state.samples}종 참여${state.model?' · EPA 모델 '+state.model+'종':''}`
@@ -286,37 +335,54 @@ function instrument(u) {
   if(lastStatus!==note){$('drive-status').textContent=note;lastStatus=note;}
 }
 
-function frame(now) {
+function advance(now) {
   const u=sample();
-  accumulator+=lastTime?Math.min((now-lastTime)/1000,.1):0;lastTime=now;
+  const elapsed=lastTime?Math.max((now-lastTime)/1000,0):0;
+  lastTime=now;
+  accumulator+=Math.min(elapsed,.65);
   while(accumulator>=DT){
     P.step(state,u,DT,group,basis());
     if(recording){
       recording.push(u);
-      if(recording.length>=2700) finishRecording();
+      if(recording.length>=2700) finishRecording(true);
     }
     accumulator-=DT;
   }
-  if(lastAngle!==state.angle || lastRunning!==on){
-    drawEngine(state.angle,on);lastAngle=state.angle;lastRunning=on;
+  return u;
+}
+
+function frame(now) {
+  const u=advance(performance.now());
+  if(route==='drive'&&now-lastVisual>=27){
+    lastVisual=now;
+    if(model3d) {
+      if(!model3d.draw(state.angle,on,group==='turbo',engineView)){
+        model3d=null;fallbackEngine();
+      }
+    }
+    if(!model3d&&(lastAngle!==state.angle || lastRunning!==on)){
+      drawEngine(state.angle,on);lastAngle=state.angle;lastRunning=on;
+    }
   }
   if(now-lastUi>70){instrument(u);lastUi=now;}
   if(replayStart!=null && now-lastTraceFrame>90){
     const t=(now-replayStart)/1000;
-    if(t>=inputs.length*DT) {replayStart=null;drawTraces();setTraceStatus();}
-    else{drawTraces(t);setTraceStatus(t);}
+    if(t>=inputs.length*DT) {replayStart=null;if(route==='graphs')drawTraces();setTraceStatus();}
+    else{if(route==='graphs')drawTraces(t);setTraceStatus(t);}
     lastTraceFrame=now;
   }
   requestAnimationFrame(frame);
 }
 
-function finishRecording(){
+function finishRecording(openGraphs=false){
   if(!recording)return;
   const captured=recording;recording=null;
-  $('record').textContent='입력 녹화';
+  $('record').textContent='주행 입력 녹화';
+  $('recording-ui').hidden=true;
   if(captured.length){
     inputs=captured;prepareCompare();
   }
+  if(openGraphs)location.hash='#compare';
 }
 
 function evidence() {
@@ -336,6 +402,11 @@ function evidence() {
 }
 
 all('[data-group]').forEach(b=>b.addEventListener('click',()=>{group=b.dataset.group;updateControl();recalcMap();}));
+all('[data-engine-view]').forEach(b=>b.addEventListener('click',()=>{
+  engineView=b.dataset.engineView;
+  all('[data-engine-view]').forEach(choice=>choice.setAttribute('aria-pressed',choice===b));
+}));
+$('camera-reset').addEventListener('click',()=>model3d?.reset());
 all('[data-gear]').forEach(b=>b.addEventListener('click',()=>gear(b.dataset.gear)));
 all('[data-part]').forEach(b=>b.addEventListener('click',()=>{
   $('part-status').textContent=b.dataset.part+' · 자료 부족. 동일 엔진의 비교 가능한 장착 전후 시험이 필요합니다.';
@@ -344,26 +415,40 @@ all('[data-part]').forEach(b=>b.addEventListener('click',()=>{
   recalcMap();if(id==='basis')prepareCompare();
 }));
 $('ignition').addEventListener('click',ignition);
-$('reset').addEventListener('click',()=>{
-  state=P.fresh();on=false;mode='P';keyboard.clear();pressed.clear();
-  $('throttle').value=0;$('braking').value=0;updateControl();instrument(sample());
+$('start-drive').addEventListener('click',()=>{
+  if(on&&mode==='D'){resetDrive();return;}
+  on=true;gear('D');
 });
+$('reset').addEventListener('click',resetDrive);
 for(const [id,value] of [['accelerator','a'],['brake','b']]){
   const b=$(id);
-  b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);pressed.set(e.pointerId,value);});
-  for(const event of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(event,e=>pressed.delete(e.pointerId));
-  b.addEventListener('keydown',e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();pressed.set(id,value);}});
-  b.addEventListener('keyup',()=>pressed.delete(id));
-  b.addEventListener('blur',()=>pressed.delete(id));
+  const release = key=>{
+    if(pressed.has(key)){advance(performance.now());pressed.delete(key);}
+  };
+  b.addEventListener('pointerdown',e=>{
+    advance(performance.now());b.setPointerCapture(e.pointerId);pressed.set(e.pointerId,value);
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(event,e=>release(e.pointerId));
+  b.addEventListener('keydown',e=>{
+    if([' ','Enter'].includes(e.key)){e.preventDefault();advance(performance.now());pressed.set(id,value);}
+  });
+  b.addEventListener('keyup',e=>{if([' ','Enter'].includes(e.key))release(id);});
+  b.addEventListener('blur',()=>release(id));
 }
 window.addEventListener('keydown',e=>{
-  if(e.defaultPrevented||e.repeat&&e.key.toLowerCase()==='i'||e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,select,textarea')||(e.target===chart&&e.key.startsWith('Arrow')))return;
+  if(route!=='drive'||e.defaultPrevented||e.repeat&&e.key.toLowerCase()==='i'||e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,select,textarea'))return;
   const key=e.key.toLowerCase();
   if(key==='i')ignition();
-  if(['w','s','arrowup','arrowdown'].includes(key)) {e.preventDefault();keyboard.add(key);}
+  if(['w','s','arrowup','arrowdown'].includes(key)) {
+    e.preventDefault();
+    if(!keyboard.has(key)){advance(performance.now());keyboard.add(key);}
+  }
 });
-window.addEventListener('keyup',e=>keyboard.delete(e.key.toLowerCase()));
-window.addEventListener('blur',()=>{keyboard.clear();pressed.clear();});
+window.addEventListener('keyup',e=>{
+  const key=e.key.toLowerCase();
+  if(keyboard.has(key)){advance(performance.now());keyboard.delete(key);}
+});
+window.addEventListener('blur',()=>{advance(performance.now());keyboard.clear();pressed.clear();});
 for(const name of ['pointermove','pointerdown'])chart.addEventListener(name,e=>{
   if(!mapSize || name==='pointermove'&&e.pointerType==='touch')return;
   const box=chart.getBoundingClientRect();
@@ -378,8 +463,21 @@ $('preset').addEventListener('click',()=>{finishRecording();inputs=presetInput()
 $('record').addEventListener('click',()=>{
   if(recording){finishRecording();return;}
   state=P.fresh();mode='D';on=true;$('throttle').value=0;$('braking').value=0;updateControl();
-  recording=[];replayStart=null;$('record').textContent='녹화 완료';$('compare-status').textContent='정지 상태에서 녹화 중 · 최대 45초';
+  recording=[];replayStart=null;
+  $('recording-ui').hidden=false;$('recording-time').textContent='녹화 중';
+  $('record').textContent='녹화 완료';$('compare-status').textContent='정지 상태에서 녹화 중 · 최대 45초';
+  location.hash='#drive';
 });
+$('finish-recording').addEventListener('click',()=>finishRecording(true));
 $('replay').addEventListener('click',()=>{finishRecording();replayStart=performance.now();lastTraceFrame=-1;drawTraces(0);});
-new ResizeObserver(()=>{lastAngle=-1;drawMap();if(traces)drawTraces(replayStart==null?Infinity:(performance.now()-replayStart)/1000);}).observe(document.querySelector('main'));
-inputs=presetInput();updateControl();recalcMap();prepareCompare();evidence();requestAnimationFrame(frame);
+new ResizeObserver(()=>{
+  lastAngle=-1;
+  if(route==='graphs'){
+    drawMap();
+    if(traces)drawTraces(replayStart==null?Infinity:(performance.now()-replayStart)/1000);
+  }
+}).observe(document.querySelector('main'));
+try { model3d=globalThis.EngineModel?.mount($('engine-3d')); } catch { model3d=null; }
+if(!model3d)fallbackEngine();
+window.addEventListener('hashchange',showRoute);
+inputs=presetInput();updateControl();recalcMap();prepareCompare();evidence();showRoute();requestAnimationFrame(frame);

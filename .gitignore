@@ -1,4 +1,5 @@
 raw/
+node_modules/
 __pycache__/
 acquire.py
 inspect_raw.py
