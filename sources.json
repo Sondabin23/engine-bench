@@ -1,0 +1,206 @@
+{
+  "engineIndex": "https://www.epa.gov/vehicle-and-fuel-emissions-testing/benchmarking-advanced-low-emission-light-duty-vehicle-technology",
+  "alphaIndex": "https://www.epa.gov/vehicle-and-fuel-emissions-testing/combining-data-complete-engine-alpha-maps",
+  "argonneIndex": "https://www.anl.gov/taps/downloadable-dynamometer-database",
+  "vehicle": {
+    "name": "2018 Toyota Camry XLE 기반 가상 차량",
+    "massLb": 3625,
+    "tire": "235/45R18",
+    "radius": 0.33435,
+    "ratios": [
+      5.25,
+      3.028,
+      1.95,
+      1.456,
+      1.22,
+      1,
+      0.808,
+      0.673
+    ],
+    "final": 2.802,
+    "road": [
+      26.51,
+      0.1985,
+      0.0165
+    ],
+    "brakeMph": 60,
+    "brakeFt": 122,
+    "efficiency": 0.91,
+    "roadSource": "https://www.regulations.gov/document/NHTSA-2021-0053-0003",
+    "gearSource": "https://www.epa.gov/sites/default/files/2020-05/documents/sae-2020-01-1286-benchmark-2018-toyota-camry-ub80e-eight-speed-auto-trans.pdf",
+    "tireSource": "https://www.toyotacertified.com/content/dam/tcuv/sections/brochures/en/camry/2018_camry_ebrochure.pdf",
+    "brakeSource": "https://www.motortrend.com/reviews/2018-toyota-camry-first-test-review"
+  },
+  "engines": [
+    {
+      "id": "a25",
+      "name": "Toyota Camry LE",
+      "code": "A25A-FKS",
+      "year": 2018,
+      "cc": 2487,
+      "group": "na",
+      "layout": "직렬 4기통 · 4행정",
+      "fuel": "Tier 2 · FTAG 26864",
+      "conditions": "EPA 다이노, 순정 ECU, 85°C 냉각탑. 정상상태와 고부하 초기 구간. EGR 계측은 중복 제외.",
+      "raw": "https://www.epa.gov/sites/default/files/2020-08/2018-toyota-2.5l-a25a-fks-engine-tier2-fuel-test-data-package-dated-07-28-20.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2020-08/2018-toyota-2.5l-a25a-fks-engine-tier2-fuel-alpha-map-package-dated-07-30-20.zip",
+      "report": "https://www.epa.gov/sites/default/files/2020-08/documents/sae-2019-01-0249.pdf",
+      "alternate": "https://www.epa.gov/sites/default/files/2020-08/2018-toyota-2.5l-a25a-fks-engine-tier3-fuel-test-data-package-dated-07-28-20.zip"
+    },
+    {
+      "id": "mazda25",
+      "name": "Mazda6 Sport",
+      "code": "PY-VPS 계열",
+      "year": 2018,
+      "cc": 2488,
+      "group": "na",
+      "layout": "직렬 4기통 · 4행정",
+      "fuel": "Tier 2 · FTAG 28636",
+      "conditions": "EPA 다이노, 85°C 냉각탑, 4기통 작동 데이터만 사용. 2기통 휴지 및 전환행 제외.",
+      "raw": "https://www.epa.gov/system/files/other-files/2023-09/2018-mazda-2.5l-skyactiv-g-engine-tier2-fuel-test-data-package-dated-08-14-23.zip",
+      "alpha": "https://www.epa.gov/system/files/other-files/2023-09/2018-mazda-2.5l-skyactiv-g-engine-tier2-fuel-alpha-map-package-dated-08-14-23.zip",
+      "report": "https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1019VPM.TXT",
+      "alternate": "https://www.epa.gov/system/files/other-files/2023-09/2018-mazda-2.5l-skyactiv-g-engine-tier3-fuel-test-data-package-dated-08-29-23.zip"
+    },
+    {
+      "id": "mazda20",
+      "name": "Mazda3 Skyactiv-G",
+      "code": "PE-VPS 계열",
+      "year": 2014,
+      "cc": 1998,
+      "group": "na",
+      "layout": "직렬 4기통 · 4행정",
+      "fuel": "Tier 2 · FTAG 23945",
+      "conditions": "EPA 다이노, 85°C 냉각탑. 전부하 40 rpm/s 및 0% 페달 10 rpm/s 스윕.",
+      "raw": "https://www.epa.gov/sites/default/files/2018-04/2014-mazda-2.0l-skyactiv-engine-tier-2-fuel-test-data-package-03-29-18.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2018-04/2014-mazda-2-0l-skyactiv-engine-lev-3-fuel-alpha-map-package-03-29-18.zip",
+      "report": "https://www.epa.gov/vehicle-and-fuel-emissions-testing/benchmarking-advanced-low-emission-light-duty-vehicle-technology",
+      "alternate": "https://www.epa.gov/sites/default/files/2018-04/2014-mazda-2-0l-skyactiv-engine-lev-3-fuel-test-data-package-03-29-18.zip"
+    },
+    {
+      "id": "lcv",
+      "name": "Chevrolet Malibu",
+      "code": "LCV",
+      "year": 2013,
+      "cc": 2457,
+      "group": "na",
+      "layout": "직렬 4기통 · 4행정",
+      "fuel": "Regular E10 · 41.047 MJ/kg",
+      "conditions": "FEV 정상상태·전부하·모터링. EPA의 차량 기반 보정 토크는 실측 평균에서 제외.",
+      "raw": "https://www.epa.gov/sites/default/files/2018-04/2013-chevrolet-2-5l-ecotec-lcv-engine-reg-e10-fuel-test-data-package-03-05-18.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2018-04/2013-chevrolet-2-5l-ecotec-lcv-engine-reg-e10-fuel-alpha-map-package-03-05-18.zip",
+      "report": "https://doi.org/10.4271/2015-01-1140",
+      "alternate": null
+    },
+    {
+      "id": "l15",
+      "name": "Honda Civic",
+      "code": "L15B7",
+      "year": 2016,
+      "cc": 1496,
+      "group": "turbo",
+      "layout": "직렬 4기통 · 4행정",
+      "fuel": "Tier 2 · FTAG 25842",
+      "conditions": "EPA 다이노, CVT 분리, 85°C 냉각탑. 정상상태와 고부하 초기 구간.",
+      "raw": "https://www.epa.gov/sites/default/files/2019-02/2016-honda-1-5l-l15b7-engine-tier-2-fuel-test-data-package-02-04-19.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2019-02/2016-honda-1-5l-l15b7-engine-tier-2-fuel-alpha-map-package-02-04-19.zip",
+      "report": "https://www.epa.gov/sites/default/files/2019-04/documents/sae-2018-01-0319-benchmarking-2016-honda-civic-1.5-liter-l15b7-turbocharged-engine.pdf",
+      "alternate": "https://www.epa.gov/sites/default/files/2019-02/2016-honda-1-5l-l15b7-engine-tier-3-fuel-test-data-package-02-04-19.zip"
+    },
+    {
+      "id": "mazda25t",
+      "name": "Mazda CX-9",
+      "code": "PY-VPTS 계열",
+      "year": 2016,
+      "cc": 2488,
+      "group": "turbo",
+      "layout": "직렬 4기통 · 4행정",
+      "fuel": "Tier 2 · FTAG 26864",
+      "conditions": "EPA 다이노, 변속기 분리. 정상상태와 고부하 초기 구간.",
+      "raw": "https://www.epa.gov/sites/default/files/2019-03/2016-mazda-2-5-l-turbo-skyactiv-g-engine-tier-2-fuel-test-data-package-dated-03-13-19.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2019-03/2016-mazda-2-5-l-turbo-skyactiv-g-engine-tier-2-fuel-alpha-map-package-dated-03-13-19.zip",
+      "report": "https://doi.org/10.4271/2017-01-5020",
+      "alternate": "https://www.epa.gov/sites/default/files/2019-03/2016-mazda-2-5-l-turbo-skyactiv-g-engine-tier-3-fuel-test-data-package-dated-03-13-19.zip"
+    },
+    {
+      "id": "ford16",
+      "name": "Ford Escape",
+      "code": "1.6 EcoBoost / GTDI",
+      "year": 2013,
+      "cc": 1596,
+      "group": "turbo",
+      "layout": "직렬 4기통 · 4행정",
+      "fuel": "Tier 2 · FTAG 25278",
+      "conditions": "EPA 다이노, 순정 ECU, 85°C 냉각탑. 고부하 초기 구간은 부분별로만 공개.",
+      "raw": "https://www.epa.gov/sites/default/files/2018-12/2013-ford-1.6l-ecoboost-engine-tier-2-fuel-test-data-package-10-25-18.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2018-12/2013-ford-1.6l-ecoboost-engine-tier-2-fuel-alpha-map-package-10-25-18.zip",
+      "report": "https://www.epa.gov/sites/default/files/2016-10/documents/2015-01-1266_0.pdf",
+      "alternate": "https://www.epa.gov/sites/default/files/2018-12/2013-ford-1.6l-ecoboost-engine-lev-lev-3-fuel-test-data-package-10-25-18.zip"
+    }
+  ],
+  "follow": [
+    {
+      "name": "BMW 535d",
+      "code": "N57",
+      "year": 2015,
+      "cc": 2993,
+      "layout": "직렬 6기통 · 순정 터보 디젤",
+      "fuel": "초저황 디젤",
+      "conditions": "FEV 다이노 · 정상상태 맵, 냉간 시동, 1500 RPM 일정 부하, DPF 재생",
+      "raw": "https://www.epa.gov/sites/default/files/2018-12/2015-bmw-3-0-l-n57-engine-diesel-fuel-test-data-package-06-11-18.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2018-12/2015-bmw-3-0-l-n57-engine-diesel-fuel-alpha-map-package-06-11-18.zip"
+    },
+    {
+      "name": "Chevrolet Silverado",
+      "code": "LV3",
+      "year": 2014,
+      "cc": 4300,
+      "layout": "V6 · 자연흡기 가솔린",
+      "fuel": "Tier 2 · FTAG 24693",
+      "conditions": "EPA 정상상태 다이노 · 실린더 휴지 시험",
+      "raw": "https://www.epa.gov/sites/default/files/2018-12/2014-chevrolet-4-3l-ecotec-lv3-engine-tier-2-fuel-test-data-package-10-25-18.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2018-12/2014-chevrolet-4-3l-ecotec-lv3-engine-tier-2-fuel-alpha-map-package-10-25-18.zip"
+    },
+    {
+      "name": "Ford F-150",
+      "code": "2.7 EcoBoost",
+      "year": 2015,
+      "cc": 2694,
+      "layout": "V6 · 순정 트윈터보 가솔린",
+      "fuel": "Tier 2 · FTAG 25278",
+      "conditions": "EPA Cell 9 정상상태 · HD1 및 다른 연료는 같은 엔진",
+      "raw": "https://www.epa.gov/sites/default/files/2019-12/2015-ford-2.7l-ecoboost-v6-engine-tier2-fuel-cell9-test-data-package-dated-11-27-19.zip",
+      "alpha": "https://www.epa.gov/sites/default/files/2019-12/2015-ford-2.7l-ecoboost-v6-engine-tier2-fuel-alpha-map-package-dated-11-27-19.zip"
+    }
+  ],
+  "roadTests": [
+    {
+      "name": "Argonne 2018 Toyota Camry XLE",
+      "page": "https://www.anl.gov/taps/d3-2018-toyota-camry-xle",
+      "raw": "https://anl.app.box.com/s/k39kpkwrxcbte0j6340a2ysiz6tvdp44/folder/145913900727",
+      "conditions": "3625 lb · 고온 시동 5회 전가속(61808023, 실내 23.34°C), 30분 공회전 워밍업(61808038). D3 · Argonne AMTL · U.S. DOE 지원.",
+      "sample": "https://anl.app.box.com/index.php?rm=box_download_shared_file&shared_name=k39kpkwrxcbte0j6340a2ysiz6tvdp44&file_id=f_860863443368",
+      "warmup": "https://anl.app.box.com/index.php?rm=box_download_shared_file&shared_name=k39kpkwrxcbte0j6340a2ysiz6tvdp44&file_id=f_860863260946",
+      "summary": "https://anl.app.box.com/index.php?rm=box_download_shared_file&shared_name=k39kpkwrxcbte0j6340a2ysiz6tvdp44&file_id=f_860843547867"
+    },
+    {
+      "name": "Argonne 2018 Honda Accord LX",
+      "page": "https://www.anl.gov/taps/d3-2018-honda-accord-lx",
+      "raw": "https://anl.app.box.com/s/o72fkaps280txvq88wv6k4noo0x14qwx",
+      "conditions": "완성차 시험 요약 원본. UDDS, US06 및 전가속 기록 색인.",
+      "summary": "https://anl.app.box.com/index.php?rm=box_download_shared_file&shared_name=o72fkaps280txvq88wv6k4noo0x14qwx&file_id=f_860870889345"
+    },
+    {
+      "name": "EPA 2018 Mazda6 Sport",
+      "page": "https://www.epa.gov/vehicle-and-fuel-emissions-testing/benchmarking-advanced-low-emission-light-duty-vehicle-technology",
+      "raw": "https://www.epa.gov/sites/default/files/2020-11/2018-mazda6-sport-vehicle-tier-2-fuel-test-data-package-dated-11-02-20.zip",
+      "conditions": "UDDS·HWFET·US06·LA92·WLTC·NEDC·정상상태·가감속·스톨."
+    },
+    {
+      "name": "EPA 2018 Toyota Camry LE",
+      "page": "https://www.epa.gov/vehicle-and-fuel-emissions-testing/benchmarking-advanced-low-emission-light-duty-vehicle-technology",
+      "raw": "https://www.epa.gov/sites/default/files/2020-08/2018-toyota-camry-le-vehicle-tier2-fuel-test-data-package-dated-07-30-20.zip",
+      "conditions": "완성차 시험 · 엔진축 평균에서 제외."
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="공개 엔진 다이노 시험을 바탕으로 자연흡기와 순정 터보를 비교하는 한국어 시뮬레이터">
+  <title>엔진 벤치 | 다이노 시뮬레이터</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./data.js" defer></script>
+  <script src="./road-data.js" defer></script>
+  <script src="./physics.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="#main"><span class="brand-icon" aria-hidden="true">◫</span> 엔진 벤치</a>
+      <nav aria-label="대시보드"><a href="#main">시뮬레이터</a><a href="#compare">주행 비교</a><a href="#sources">시험 자료</a></nav>
+      <span class="tag teal">4행정 · 가솔린 I4</span>
+    </div>
+  </header>
+  <main class="shell" id="main">
+    <section class="intro">
+      <div><p class="eyebrow">ENGINE DYNAMOMETER LAB</p><h1>엔진 시뮬레이터</h1><p class="lead">같은 차량, 같은 입력으로 자연흡기와 순정 터보를 비교하세요.</p></div>
+      <div class="models" role="group" aria-label="엔진 그룹"><button data-group="na" aria-pressed="true">자연흡기 평균</button><button data-group="turbo" aria-pressed="false">순정 터보 평균</button></div>
+    </section>
+    <section class="telemetry" aria-label="실시간 계기판">
+      <div><span>엔진 회전수</span><strong id="rpm">0</strong><small>RPM</small></div>
+      <div><span>차량 속도</span><strong id="speed">0.0</strong><small>km/h</small></div>
+      <div><span>엔진 토크</span><strong id="torque">—</strong><small>N·m</small></div>
+      <div><span>엔진 출력</span><strong id="power">—</strong><small>kW</small></div>
+      <div><span>냉각수 온도</span><strong id="temp">—</strong><small id="temp-unit">자료 부족</small></div>
+    </section>
+    <div class="primary">
+      <section class="panel engine">
+        <header class="panel-head"><div><h2>엔진 단면</h2><p id="engine-label">자연흡기 평균</p></div><span id="mode" class="tag">시동 꺼짐</span></header>
+        <div class="schematic"><span class="schematic-note">I4 / CRANK ANGLE</span><canvas id="engine" width="760" height="448" role="img" aria-label="직렬 4기통 피스톤과 크랭크축 운동 도식"></canvas><span id="angle" class="angle">0°</span></div>
+        <div class="alerts" aria-label="엔진 상태"><span id="load-alert">고부하 <b>—</b></span><span id="rev-alert">과회전 <b>자료 부족</b></span><span id="heat-alert">과열 <b>자료 부족</b></span></div>
+      </section>
+      <section class="panel map">
+        <header class="panel-head"><div><h2>엔진 토크 맵</h2><p id="map-label">운전점별 측정 범위</p></div><label class="select-label"><span>데이터</span><select id="basis"><option value="measured">실측 기반</option><option value="mixed">EPA 모델 포함</option></select></label></header>
+        <div class="map-controls">
+          <label for="map-load">부하</label><select id="map-load"><option value="1">최대 부하</option><option value=".75">75%</option><option value=".5">50%</option><option value=".25">25%</option><option value=".1">10%</option><option value="-1">역구동</option></select>
+          <label for="metric">축</label><select id="metric"><option value="torque">토크 · N·m</option><option value="bmep">BMEP · bar</option><option value="power">출력 · kW</option><option value="fuel">연료 유량 · g/s</option><option value="map">흡기 압력 · kPa</option><option value="coolant">시험 냉각수 · °C</option></select>
+        </div>
+        <canvas id="map" width="760" height="340" tabindex="0" role="img" aria-label="평균과 엔진별 운전점 그래프. 좌우 화살표로 운전점 선택"></canvas>
+        <div class="chart-legend"><span><i></i>평균</span><span><i class="shaded"></i>엔진 범위</span><label><input type="checkbox" id="individual"> 개별 엔진</label></div>
+        <p class="chart-detail" id="point" aria-live="polite"></p>
+        <details><summary>운전점별 유효 표본 수</summary><div class="table-wrap" id="point-table"></div></details>
+      </section>
+    </div>
+    <section class="panel driving">
+      <header class="panel-head"><div><h2>주행 조작</h2><p>가속 ↑ / W · 제동 ↓ / S · 시동 I</p></div><button class="utility" id="reset">초기화</button></header>
+      <div class="drive-body">
+        <div class="ign"><button id="ignition" aria-pressed="false"><span aria-hidden="true">⏻</span> 시동</button><div class="gears" role="group" aria-label="변속 레버"><button data-gear="P" aria-pressed="true">P</button><button data-gear="N" aria-pressed="false">N</button><button data-gear="D" aria-pressed="false">D</button></div><p id="shift-state">주차</p></div>
+        <div class="pedals"><div><button class="pedal brake" id="brake">제동 <kbd>↓</kbd></button><label for="braking">제동 강도 <output id="brake-val">0%</output></label><input type="range" id="braking" min="0" max="100" value="0"></div><div><button class="pedal accel" id="accelerator">가속 <kbd>↑</kbd></button><label for="throttle">요청 토크 비율 <output id="accel-val">0%</output></label><input type="range" id="throttle" min="0" max="100" value="0"></div></div>
+        <div class="parts"><h3>부품 변경</h3><div class="part-buttons"><button data-part="터보 장착">터보 장착</button><button data-part="라디에이터 교체">라디에이터 교체</button><button data-part="흡·배기 변경">흡·배기 변경</button></div><p id="part-status" aria-live="polite">동일 엔진의 장착 전후 시험이 있는 구성에 수치를 적용합니다.</p></div>
+      </div>
+      <p class="drive-status" id="drive-status" aria-live="polite">시동을 켜고 D를 선택하면 주행할 수 있습니다.</p>
+    </section>
+    <section class="panel compare" id="compare">
+      <header class="panel-head"><div><h2>동일 입력 주행 비교</h2><p>공통 차량과 초기 조건으로 자연흡기와 순정 터보를 재생합니다.</p></div><div class="action"><button class="utility" id="record">입력 녹화</button><button class="utility" id="preset">기본 입력</button><button class="solid" id="replay">비교 재생</button></div></header>
+      <p class="drive-status" id="compare-status" aria-live="polite"></p>
+      <div class="chart-legend compare-legend"><span><i></i>자연흡기 평균</span><span><i class="orange"></i>순정 터보 평균</span></div>
+      <div class="trace-grid">
+        <figure><figcaption>회전수 · RPM</figcaption><canvas id="trace-rpm" role="img" aria-label="두 엔진의 회전수 비교"></canvas></figure>
+        <figure><figcaption>토크 · N·m</figcaption><canvas id="trace-torque" role="img" aria-label="두 엔진의 토크 비교"></canvas></figure>
+        <figure><figcaption>속도 · km/h</figcaption><canvas id="trace-speed" role="img" aria-label="두 엔진의 속도 비교"></canvas></figure>
+        <figure><figcaption>냉각수 · °C</figcaption><canvas id="trace-temp" role="img" aria-label="두 엔진의 냉각수 온도 비교"></canvas></figure>
+      </div>
+    </section>
+    <section class="panel evidence" id="sources">
+      <header class="panel-head"><div><h2>시험 자료와 검증</h2><p>엔진별 원본, 유효 운전점, 계산 방법을 확인할 수 있습니다.</p></div></header>
+      <div class="evidence-content" id="evidence"></div>
+    </section>
+    <footer>엔진 벤치 <span>공개 시험 자료 · 브라우저 내 계산</span></footer>
+  </main>
+</body>
+</html>
