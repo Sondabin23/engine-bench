@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./style.css">
   <script src="./data.js" defer></script>
   <script src="./road-data.js" defer></script>
+  <script src="./transmission-data.js" defer></script>
   <script src="./physics.js" defer></script>
   <script src="./engine-model.js" defer></script>
   <script src="./app.js" defer></script>
@@ -36,9 +37,10 @@
           </div>
           <div class="stage-bottom"><span id="view-hint">드래그로 회전 · 휠 또는 핀치로 확대</span><button class="camera-reset" id="camera-reset">시점 초기화</button></div>
           <section class="telemetry" aria-label="실시간 계기판">
-            <div><span>차량 속도</span><strong id="speed">0.0</strong><small>km/h</small></div>
-            <div><span>엔진 회전수</span><strong id="rpm">0</strong><small>RPM</small></div>
-            <div><span>엔진 토크</span><strong id="torque">—</strong><small>N·m</small></div>
+            <div><span>속도</span><strong id="speed">0.0</strong><small>km/h</small></div>
+            <div><span>회전수</span><strong id="rpm">0</strong><small>RPM</small></div>
+            <div><span>단수</span><strong id="gear-now">P</strong></div>
+            <div><span>토크</span><strong id="torque">—</strong><small>N·m</small></div>
           </section>
         </section>
         <section class="panel driving">
@@ -50,6 +52,7 @@
             <button class="pedal accel" id="accelerator" disabled><span>가속</span><kbd>↑</kbd></button>
           </div>
           <div class="input-feedback" aria-hidden="true"><span id="brake-level"></span><span id="accel-level"></span></div>
+          <div class="recent-shift"><span>최근 변속</span><output id="latest-shift" aria-live="polite">—</output></div>
           <div id="recording-ui" class="recording-ui" hidden><span id="recording-time">녹화 중</span><button id="finish-recording">녹화 완료</button></div>
           <div class="engine-choice">
             <h3>엔진 선택</h3>
@@ -98,7 +101,9 @@
           <figure><figcaption>토크 · N·m</figcaption><canvas id="trace-torque" role="img" aria-label="두 엔진의 토크 비교"></canvas></figure>
           <figure><figcaption>속도 · km/h</figcaption><canvas id="trace-speed" role="img" aria-label="두 엔진의 속도 비교"></canvas></figure>
           <figure><figcaption>냉각수 · °C</figcaption><canvas id="trace-temp" role="img" aria-label="두 엔진의 냉각수 온도 비교"></canvas></figure>
+          <figure class="gear-figure"><figcaption>변속 단수</figcaption><canvas id="trace-gear" role="img" aria-label="시간에 따른 두 엔진의 자동 변속 단수"></canvas></figure>
         </div>
+        <details class="compare-details"><summary>변속 시점 목록</summary><div class="table-wrap" id="comparison-shifts"></div></details>
       </section>
     </section>
     <section class="view" id="sources" data-view="sources" hidden>

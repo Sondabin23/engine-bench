@@ -1,9 +1,10 @@
 'use strict';
 
-const D = EngineData, P = EngineBench;
+const D = EngineData, P = EngineBench, transmission = TransmissionData;
 const $ = id => document.getElementById(id);
 const all = query => [...document.querySelectorAll(query)];
 const names = {na:'자연흡기 평균',turbo:'순정 터보 평균'};
+const shiftReasons = {schedule:'상향 변속',coverage:'엔진 맵 범위로 조기 변속',coast:'감속 변속',load:'부하에 따른 하향 변속'};
 const accent = '#65e5da', orange = '#ffb36d', muted = '#a1b3c7';
 const colors = ['#73a9ff','#ffb36d','#c29bf5','#f28ba8'];
 const digits = (v, n = 1) => v == null ? '—' : v.toLocaleString('ko-KR', {minimumFractionDigits:n, maximumFractionDigits:n});
@@ -11,6 +12,7 @@ const chart = $('map'), schematic = $('engine');
 const DT = 1/60;
 let group = 'na', state = P.fresh(), on = false, mode = 'P';
 let route = 'drive', engineView = 'cutaway', model3d = null;
+let lastRenderedShift = null;
 let mapPoints = [], selected = 20, mapSize, recording = null, inputs, traces, replayStart = null, lastTraceFrame = -1;
 let lastTime = 0, accumulator = 0, lastUi = -100, lastVisual = -100, lastStatus = '', lastAngle = -1, lastRunning = null;
 const keyboard = new Set(), pressed = new Map();
@@ -125,17 +127,21 @@ function grid(ctx,w,h,xmin,xmax,ymin,ymax, xText,yText, n=4) {
   return {...area,x,y};
 }
 
-function drawSeries(ctx, series, axes, read, color, width=2, style=[]) {
+function drawSeries(ctx, series, axes, read, color, width=2, style=[], stepped=false) {
   ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(style);
-  let last=false;
+  let lastY=null;
   for (const item of series) {
     const value=read(item);
-    if (value == null) {last=false;continue;}
+    if (value == null) {lastY=null;continue;}
     const x=axes.x(item.x),y=axes.y(value);
-    if (last) ctx.lineTo(x,y);
-    else ctx.moveTo(x,y);
-    if (!last && series.length===1) ctx.lineTo(x+.5,y);
-    last=true;
+    if (lastY!=null){
+      if(stepped)ctx.lineTo(x,lastY);
+      ctx.lineTo(x,y);
+    }else{
+      ctx.moveTo(x,y);
+      if(series.length===1)ctx.lineTo(x+.5,y);
+    }
+    lastY=y;
   }
   ctx.stroke();ctx.setLineDash([]);
 }
@@ -205,30 +211,36 @@ function presetInput() {
 
 function simulate(input) {
   return Object.fromEntries(['na','turbo'].map(key=>{
-    const s=P.fresh(), series=[];
-    let missing=0;
+    const s=P.fresh(), series=[], shifts=[];
+    let missing=0,lastShift=null;
     input.forEach((u,i)=>{
       P.step(s,u,DT,key,basis());
       if(s.missing)missing++;
-      if(i%6===5 || i===input.length-1)series.push({x:(i+1)*DT,rpm:s.rpm,torque:s.torque,speed:s.v*3.6,temp:s.temp});
+      const x=(i+1)*DT;
+      const shifted=s.lastShift!==lastShift;
+      if(shifted){shifts.push({...s.lastShift,x});lastShift=s.lastShift;}
+      if(shifted || i===0 || i%6===5 || i===input.length-1){
+        series.push({x,rpm:s.rpm,torque:s.torque,speed:s.v*3.6,temp:s.temp,gear:s.engaged?s.gear+1:null});
+      }
     });
-    return [key,{series,missing:missing*DT}];
+    return [key,{series,shifts,missing:missing*DT}];
   }));
 }
 
 function drawTraces(limit=Infinity) {
   const chartMax=Math.max(1, Math.ceil(inputs.length*DT));
-  for(const key of ['rpm','torque','speed','temp']){
+  for(const key of ['rpm','torque','speed','temp','gear']){
     const {ctx,w,h}=context($('trace-'+key));
     const full=[...traces.na.series,...traces.turbo.series].map(x=>x[key]).filter(x=>x!=null);
     if(!full.length){
       ctx.font='14px system-ui';ctx.fillStyle=muted;ctx.textAlign='center';ctx.fillText('자료 부족',w/2,h/2);
       continue;
     }
-    const low=Math.min(0,...full),high=Math.max(1,...full);
-    const axes=grid(ctx,w,h,0,chartMax,low,high*1.1,v=>digits(v,0)+'s',v=>digits(v,0),3);
-    drawSeries(ctx,traces.na.series.filter(x=>x.x<=limit),axes,x=>x[key],accent,1.8);
-    drawSeries(ctx,traces.turbo.series.filter(x=>x.x<=limit),axes,x=>x[key],orange,1.8);
+    const stepped=key==='gear';
+    const low=Math.min(0,...full),high=stepped?8:Math.max(1,...full)*1.1;
+    const axes=grid(ctx,w,h,0,chartMax,low,high,v=>digits(v,0)+'s',v=>digits(v,0),3);
+    drawSeries(ctx,traces.na.series.filter(x=>x.x<=limit),axes,x=>x[key],accent,1.8,[],stepped);
+    drawSeries(ctx,traces.turbo.series.filter(x=>x.x<=limit),axes,x=>x[key],orange,1.8,stepped?[4,2]:[],stepped);
   }
 }
 
@@ -242,6 +254,10 @@ function setTraceStatus(time = null) {
 
 function prepareCompare() {
   traces=simulate(inputs);replayStart=null;lastTraceFrame=-1;
+  const shifts=Object.entries(traces).flatMap(([g,v])=>v.shifts.map(shift=>({...shift,group:g}))).sort((a,b)=>a.x-b.x);
+  $('comparison-shifts').innerHTML=shifts.length?`<table><thead><tr><th>엔진</th><th>시간</th><th>변속</th><th>차속</th><th>직전 RPM</th><th>조건</th></tr></thead><tbody>${
+    shifts.map(s=>`<tr><td>${names[s.group]}</td><td>${digits(s.x,2)}초</td><td>${s.from}단 → ${s.to}단</td><td>${digits(s.kmh)} km/h</td><td>${digits(s.rpm,0)}</td><td>${shiftReasons[s.reason]}</td></tr>`).join('')
+  }</tbody></table>`:'<p class="drive-status">비교 입력에서 변속이 발생하지 않았습니다.</p>';
   if(route==='graphs')drawTraces();
   setTraceStatus();
 }
@@ -312,6 +328,17 @@ function sample() {
 }
 function instrument(u) {
   $('rpm').textContent=digits(state.rpm,0);$('speed').textContent=digits(state.v*3.6);
+  $('gear-now').textContent=on&&mode==='D'?`D${state.gear+1}`:mode;
+  if(lastRenderedShift!==state.lastShift){
+    lastRenderedShift=state.lastShift;
+    const s=state.lastShift;
+    $('latest-shift').textContent=s?`${s.from}단 → ${s.to}단 · ${digits(s.time,2)}초 · ${digits(s.kmh)} km/h`:'—';
+    if(s){
+      const info=document.createElement('small');
+      info.textContent=`변속 직전 ${digits(s.rpm,0)} RPM`+(s.reason==='coverage'?' · '+shiftReasons.coverage:'');
+      $('latest-shift').append(info);
+    }
+  }
   $('torque').textContent=digits(state.torque);$('power').textContent=digits(state.torque==null?null:P.asPower(state.torque,state.rpm));
   $('temp').textContent=digits(state.temp);
   $('temp-unit').textContent=state.temp==null?'자료 부족':'°C';
@@ -323,7 +350,7 @@ function instrument(u) {
   $('accelerator').classList.toggle('is-held',u.a>0);
   $('brake').disabled=!on&&state.v===0;
   if(recording)$('recording-time').textContent='녹화 중 · '+digits(recording.length*DT,0)+'초';
-  $('shift-state').textContent=mode==='D'?`${state.gear+1}단 · ${state.coupled?'연결':'미끄럼 / 분리'}`:mode==='P'?'주차':'중립';
+  $('shift-state').textContent=mode==='D'?(on?`${state.gear+1}단 · ${state.coupled?'연결':'미끄럼 / 분리'}`:'D · 시동 꺼짐'):mode==='P'?'주차':'중립';
   badge('load-alert',on?(u.a>=.85?'높음':'보통'):'—',on&&u.a>=.85);
   badge('rev-alert',state.limited?'맵 범위 초과':'한계 자료 부족',state.limited);
   badge('heat-alert','자료 부족',false);
@@ -393,10 +420,15 @@ function evidence() {
   const validation=P.validate().map(d=>`<p>${names[d.group]} · ${d.engines}종, 운전점 ${d.n}개 · ${digits(d.min,0)}–${digits(d.max,0)} RPM · MAE ${digits(d.mae)} N·m · RMSE ${digits(d.rmse)} N·m</p>`).join('');
   const road=P.validateRoad();
   const roadValidation=road?`<p>Argonne Camry XLE 독립 주행 시험 ${road.run} · ${road.fromMph}–${road.toMph} mph 전가속 ${road.seconds.length}회. 실측 평균 ${digits(road.mean,2)}초, 자연흡기 그룹 예측 ${digits(road.predicted,2)}초, 차이 ${digits(road.difference,2)}초(예측−실측). 변속·구동계 차이를 포함한 주행 오차입니다. ${link(D.roadTests[0].sample,'주행 시험 원본')}</p>`:'';
+  const t=transmission.sources;
+  const kmh=record=>record?`${digits(record.kmh)} · ${record.n?record.origin+' '+record.n+'회':record.origin==='Toyota'?'Toyota 지침':'보간'}`:'—';
+  const shiftTable=transmission.up.map((s,i)=>`<tr><td>${s.from}→${s.from+1}</td><td>${kmh(s.light)}</td><td>${kmh(s.middle)}</td><td>${kmh(s.full)}</td><td>${s.from+1}→${s.from} · ${kmh(transmission.down[i].coast)}</td></tr>`).join('');
+  const shiftChecks=P.validateShifts().map(s=>`<tr><td>${s.from}→${s.to}</td><td>${digits(s.observed.kmh)}</td><td>${digits(s.kmh)}</td><td>${digits(s.error)}</td></tr>`).join('');
   $('evidence').innerHTML=`<p>${link(D.engineIndex,'EPA 시험 패키지')} · ${link(D.alphaIndex,'EPA ALPHA 엔진 맵')} · ${link(D.argonneIndex,'Argonne D3')}</p>
     <p><a href="./measurements/average-points.csv" download>평균 운전점 CSV</a> · <a href="./measurements/engine-points.csv" download>엔진별 운전점 CSV</a></p>
     ${details('평균에 반영된 엔진 7종',`<div class="table-wrap"><table><thead><tr><th>엔진</th><th>구성</th><th>연료와 조건</th><th>정규화 전 데이터</th><th>원본</th></tr></thead><tbody>${engineRows}</tbody></table></div>`)}
-    ${details('가상 차량과 제동 근거',`<p>${vehicle.name} · ${digits(P.mass,0)} kg (등가 시험 중량 ${vehicle.massLb} lb) · ${vehicle.tire}, 명목 반지름 ${vehicle.radius} m · A/B/C ${vehicle.road.join(' / ')} (lbf, lbf/mph, lbf/mph²). ${link(vehicle.roadSource,'Argonne / NHTSA 시험 보고서')} · ${link(vehicle.tireSource,'Toyota 타이어 제원')}</p><p>8단 ${vehicle.ratios.join(' / ')} · 종감속 ${vehicle.final} · 구동 효율 ${Math.round(vehicle.efficiency*100)}%와 변속·컨버터 연결 규칙은 비교용 계산 가정. ${link(vehicle.gearSource,'EPA 변속기 다이노 시험')}</p><p>${vehicle.brakeMph}–0 mph 실측 ${vehicle.brakeFt} ft · 제동력 ${digits(P.brakeForce,0)} N · 등가 감속에서 주행 저항을 제외해 타이어 제동력으로 환산. ${link(vehicle.brakeSource,'MotorTrend 실차 제동 시험')}</p>`)}
+    ${details('가상 차량과 제동 근거',`<p>${vehicle.name} · ${digits(P.mass,0)} kg (등가 시험 중량 ${vehicle.massLb} lb) · ${vehicle.tire}, 명목 반지름 ${vehicle.radius} m · A/B/C ${vehicle.road.join(' / ')} (lbf, lbf/mph, lbf/mph²). ${link(vehicle.roadSource,'Argonne / NHTSA 시험 보고서')} · ${link(vehicle.tireSource,'Toyota 타이어 제원')}</p><p>${vehicle.brakeMph}–0 mph 실측 ${vehicle.brakeFt} ft · 제동력 ${digits(P.brakeForce,0)} N · 등가 감속에서 주행 저항을 제외해 타이어 제동력으로 환산. ${link(vehicle.brakeSource,'MotorTrend 실차 제동 시험')}</p>`)}
+    ${details('UB80E 8단 변속기 시험과 검증',`<p>1–8단 기어비 ${vehicle.ratios.join(' / ')} · 종감속 ${vehicle.final}. 약·중·최대 가속 및 감속의 대표 변속 속도를 사용합니다. 구동 효율 ${Math.round(vehicle.efficiency*100)}%와 토크 컨버터 연결은 비교용 가정입니다.</p><p>${link(t.epaReport,'EPA 변속기 보고서')} · ${link(t.epaBench,'EPA 변속기 원본 ZIP')} · ${link(t.epaVehicle,'EPA 주행 원본 ZIP')} · ${link(t.argonneReport,'Argonne 주행 시험')} · ${link(t.toyotaService,'Toyota 정비 지침')} · <a href="./measurements/ub80e-shift-events.csv" download>추출 변속 CSV</a></p><p>대표 변속 속도는 km/h 기준입니다. 가속 단계 사이는 보간합니다. 엔진 맵 상한에 가까우면 조기 변속을 별도로 표시합니다.</p><div class="table-wrap"><table><thead><tr><th>상향 변속</th><th>약한 가속</th><th>중간 가속</th><th>최대 가속</th><th>감속 하향</th></tr></thead><tbody>${shiftTable}</tbody></table></div><p>보정에 사용하지 않은 Argonne 61808023 전가속 5회의 변속 차속 중앙값과 자연흡기 평균의 시뮬레이션을 비교했습니다. ${link(t.argonneRuns['61808023'],'검증 원본')}</p><div class="table-wrap"><table><thead><tr><th>변속</th><th>실측 km/h</th><th>계산 km/h</th><th>차이 km/h</th></tr></thead><tbody>${shiftChecks}</tbody></table></div>`)}
     ${details('평균 계산과 검증 오차',`<p>토크를 4πT/V로 정규화하고 각 엔진에 같은 가중치를 적용합니다. 그룹 대표 배기량으로 환산한 토크와 출력은 계산값입니다. 실선은 실측 기반, 점선은 EPA 모델이 포함된 구간입니다. 주황색 점은 단일 엔진 참고값입니다.</p><p>한 엔진을 제외해 평균을 다시 구하고 제외한 엔진의 전부하 시험 값을 예측했습니다. 두 개 이상의 다른 엔진이 지원하는 RPM에서, 제외한 엔진의 실제 배기량으로 토크를 환산했습니다.</p>${validation}${roadValidation}<p>다이노의 시험 냉각수 온도는 맵의 별도 항목입니다. 주행 냉각수, 과열 한계, 부품 변경 효과 및 보호 제어에는 비교 가능한 보정 자료가 필요합니다.</p>`)}
     ${details('완성차 시험과 후속 엔진',D.roadTests.map(e=>`<p>${e.name} · ${e.conditions} ${[link(e.page,'시험 소개'),link(e.raw,'원본 목록'),link(e.sample,'전가속 원본'),link(e.warmup,'공회전 원본'),link(e.summary,'시험 요약')].filter(Boolean).join(' · ')}</p>`).join('')+`<p><a href="./measurements/argonne-61808023-wot.csv" download>Camry 전가속 CSV</a> · <a href="./measurements/argonne-61808038-idle.csv" download>Camry 공회전 온도 CSV</a> · <a href="./measurements/epa-mazda6-accel-decel.csv" download>Mazda6 가감속 CSV</a></p>`+D.follow.map(e=>`<p>${e.year} ${e.name} ${e.code} · ${e.cc} cc · ${e.layout} · ${e.fuel} · ${e.conditions}. ${link(e.raw,'실측 ZIP')} · ${link(e.alpha,'ALPHA ZIP')}</p>`).join(''))}`;
 }

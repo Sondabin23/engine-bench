@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 await import('./dist/data.js');
 await import('./dist/road-data.js');
+await import('./dist/transmission-data.js');
 await import('./dist/physics.js');
 
 const p = globalThis.EngineBench;
@@ -39,14 +40,27 @@ assert.ok(p.stats('na',2500,1,'torque','measured').n>=3);
 assert.ok(p.stats('turbo',2500,-1,'torque','measured').v<0);
 assert.ok(p.validate().every(row=>row.n>0 && row.rmse>=row.mae));
 assert.ok(p.validateRoad().predicted>0 && p.validateRoad().seconds.length===5);
+const shifts=p.validateShifts();
+assert.deepEqual(shifts.map(s=>[s.from,s.to]),[[1,2],[2,3],[3,4]]);
+assert.ok(shifts.every((s,i)=>s.observed.n===5 && Math.abs(s.error)<10 && s.time>(shifts[i-1]?.time??0)));
+const gentle=p.fresh(), full=p.fresh();
+for (const [s,request] of [[gentle,.25],[full,1]]) {
+  for(let i=0;i<1200&&!s.lastShift;i++)p.step(s,{on:true,mode:'D',a:request,b:0},1/60,'na','measured');
+}
+assert.equal(gentle.lastShift?.to,2);
+assert.equal(full.lastShift?.to,2);
+assert.ok(full.lastShift.kmh>gentle.lastShift.kmh+10);
 assert.equal(p.traceTemp(80,20,2600,40,1000,5),81);
 assert.equal(p.traceTemp(80,20,null,40,1000,5),null);
 for (const group of groups) {
   const s=p.fresh(), dt=1/60;
-  for(let i=0;i<360;i++)p.step(s,{on:true,mode:'D',a:1,b:0},dt,group,'measured');
+  for(let i=0;i<600;i++)p.step(s,{on:true,mode:'D',a:1,b:0},dt,group,'measured');
   assert.ok(s.v>9 && s.rpm>1000 && s.torque>0 && s.gear>0);
+  const firstBrakeAt=s.elapsed;
   for(let i=0;i<600;i++)p.step(s,{on:true,mode:'D',a:0,b:1},dt,group,'measured');
   assert.equal(s.v,0);
+  assert.equal(s.gear,0);
+  assert.ok(s.lastShift.time>firstBrakeAt && s.lastShift.from>s.lastShift.to);
   assert.equal(s.temp,null);
 }
-console.log(JSON.stringify({operatingPoints:points.length-1, individualPoints:engines.length-1, holdout:p.validate(), road:p.validateRoad()},null,2));
+console.log(JSON.stringify({operatingPoints:points.length-1, individualPoints:engines.length-1, holdout:p.validate(), road:p.validateRoad(), shifts},null,2));

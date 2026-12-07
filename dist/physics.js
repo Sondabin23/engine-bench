@@ -2,6 +2,7 @@
 
 globalThis.EngineBench = (() => {
   const D = globalThis.EngineData;
+  const transmission = globalThis.TransmissionData;
   const tau = 2 * Math.PI, K = 40 * Math.PI;
   const LOADS = [1, .75, .5, .25, .1, -1];
   const RPM = Array.from({length: 67}, (_, i) => 600 + 100 * i);
@@ -143,7 +144,11 @@ globalThis.EngineBench = (() => {
   const coastDuringBrake = 4.4482216153 * (car.road[0] + car.road[1] * car.brakeMph * 2 / 3 + car.road[2] * car.brakeMph ** 2 / 2);
   const brakeForce = mass * brakeSpeed ** 2 / (2 * brakeDistance) - coastDuringBrake;
 
-  const fresh = () => ({v:0, rpm:0, torque:null, temp:null, angle:0, gear:0, coupled:false, samples:0, model:0, limited:false, missing:false});
+  const fresh = () => ({v:0, rpm:0, torque:null, temp:null, angle:0, gear:0, elapsed:0, lastShift:null, engaged:false, coupled:false, samples:0, model:0, limited:false, missing:false});
+  const maxMappedRpm = Object.fromEntries(Object.entries(groups).map(([key, {engines}])=>[key,{
+    measured:Math.max(...engines.map(e=>e.wot.at(-1)[0])),
+    mixed:Math.max(...engines.map(e=>e.alphaData.wot.at(-1)[0]))
+  }]));
   const idleSpeed = key => {
     const samples = groups[key].engines.flatMap(e => e.idle.length ? [mean(e.idle.map(r => r[0]))] : []);
     const rpm = mean(samples) ?? mean(groups[key].engines.map(e => e.alphaData.idle).filter(x => x != null));
@@ -153,14 +158,57 @@ globalThis.EngineBench = (() => {
     [temp,ambient,incoming,coolingWPerK,capacityJPerK].some(x => !Number.isFinite(x)) || capacityJPerK <= 0
       ? null : temp + (incoming - coolingWPerK * (temp - ambient)) * dt / capacityJPerK;
 
+  function shiftLimit(gear, request, rpmCap) {
+    const {light,middle,full}=transmission.up[gear];
+    const scheduled=request<=.5
+      ? lerp(light.kmh,middle.kmh,clamp((request-.1)/.4,0,1))
+      : lerp(middle.kmh,full.kmh,(request-.5)/.5);
+    const mapped=(rpmCap-130)*tau*car.radius*3.6/(60*car.final*car.ratios[gear]);
+    return {kmh:Math.min(scheduled,mapped),coverage:mapped<scheduled};
+  }
+
+  function changeGear(s, engaged, request, rpmCap) {
+    if(!engaged){s.gear=0;return;}
+    const speed=s.v*3.6, last=car.ratios.length-1;
+    if(!s.engaged){
+      while(s.gear<last && speed>=shiftLimit(s.gear,request,rpmCap).kmh)s.gear++;
+      return;
+    }
+    const gear=s.gear;
+    let next=gear, reason;
+    if(speed<.7 && gear>0){
+      next=0;reason='coast';
+    }else if(!s.lastShift || s.elapsed-s.lastShift.time>=.32) {
+      if(request>0 && gear<last){
+        const threshold=shiftLimit(gear,request,rpmCap);
+        if(speed>=threshold.kmh){
+          next=gear+1;reason=threshold.coverage?'coverage':'schedule';
+        }
+      }
+      if(next===gear && gear>0){
+        const {coast,load}=transmission.down[gear-1];
+        const requested=lerp(coast.kmh,load?.kmh??coast.kmh,clamp(request/.5,0,1));
+        const down=Math.min(requested,shiftLimit(gear-1,request,rpmCap).kmh-4);
+        if(speed<=down){
+          next=gear-1;reason=request>0&&speed>coast.kmh?'load':'coast';
+        }
+      }
+    }
+    if(next!==gear){
+      s.gear=next;
+      s.lastShift={from:gear+1,to:next+1,time:s.elapsed,kmh:speed,rpm:s.rpm,reason};
+    }
+  }
+
   function step(s, u, dt, key, basis) {
     const gears = car.ratios;
     const engaged = u.on && u.mode === 'D';
     const idle = idleSpeed(key).rpm;
     const wheelRpm = s.v * 60 / (tau * car.radius) * car.final;
-    s.gear = engaged ? s.gear : 0;
-    if (engaged && wheelRpm * gears[s.gear] > 4200 && s.gear < gears.length - 1) s.gear++;
-    if (engaged && wheelRpm * gears[s.gear] < 1500 && s.gear > 0) s.gear--;
+    if(u.on || s.elapsed>0) s.elapsed+=dt;
+    const rpmCap=maxMappedRpm[key][basis];
+    changeGear(s,engaged,u.a,rpmCap);
+    s.engaged=engaged;
     const ratio = gears[s.gear] * car.final;
     const lockedRpm = wheelRpm * gears[s.gear];
     const driven = engaged && u.a > 0;
@@ -174,9 +222,7 @@ globalThis.EngineBench = (() => {
     s.samples = mapped?.n ?? 0;
     s.model = mapped?.counts[2] ?? 0;
     s.missing = !!mapped && mapped.v == null;
-    s.limited = u.on && s.rpm > (basis === 'mixed'
-      ? Math.max(...groups[key].engines.map(e => e.alphaData.wot.at(-1)[0]))
-      : Math.max(...groups[key].engines.map(e => e.wot.at(-1)[0])));
+    s.limited = u.on && s.rpm > rpmCap;
     const wheelForce = engaged && s.torque != null ? s.torque * ratio * (s.torque >= 0 ? car.efficiency : 1 / car.efficiency) / car.radius : 0;
     if (u.mode === 'P' && s.v < .15) s.v = 0;
     else s.v = Math.max(0, s.v + (wheelForce - roadForce(s.v) - brakeForce * u.b) / mass * dt);
@@ -209,5 +255,20 @@ globalThis.EngineBench = (() => {
     return {...test,predicted,unsupported,difference:predicted==null?null:predicted-test.mean};
   }
 
-  return {LOADS,RPM,metrics,groups,stats,point,validate,validateRoad,fresh,step,traceTemp,idleSpeed,asPower,asBmep,asTorque,roadForce,brakeForce,brakeDistance,mass,clamp};
+  function validateShifts() {
+    const state=fresh(), measured=transmission.heldOut, result=[];
+    const dt=1/60;
+    let previous=null;
+    for(let i=0;i<40/dt && result.length<3;i++) {
+      step(state,{on:true,mode:'D',a:1,b:0},dt,'na','measured');
+      const shift=state.lastShift;
+      if(shift && shift!==previous && measured[shift.from] && shift.to===shift.from+1){
+        result.push({...shift,observed:measured[shift.from],error:shift.kmh-measured[shift.from].kmh});
+      }
+      previous=shift;
+    }
+    return result;
+  }
+
+  return {LOADS,RPM,metrics,groups,stats,point,validate,validateRoad,validateShifts,fresh,step,traceTemp,idleSpeed,asPower,asBmep,asTorque,roadForce,brakeForce,brakeDistance,mass,clamp};
 })();
